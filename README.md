@@ -167,7 +167,7 @@ Every 4 days an email lists the cards played in **Standard** and **Commander** w
 moved **25% or more** (up or down) since 4 days before.
 
 - **Which cards:** every Standard-legal card, plus the 2,000 most played Commander cards by EDHREC rank (both from
-  Scryfall, refreshed daily). Basic lands are left out, and so are cards under US$1 at both ends, to keep tiny-price
+  Scryfall, refreshed daily). Basic lands are left out, and so are cards under US$3 at both ends, to keep tiny-price
   noise out.
 - **Which price:** each card's cheapest Near Mint non-foil printing at Card Kingdom, in stock or not, so a cheap
   printing selling out doesn't look like a price jump.
