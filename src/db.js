@@ -149,8 +149,45 @@ async function setPriceDays(setCode) {
   return (rows && rows[0]) || null;
 }
 
+/** Save Standard/Commander card prices (one row per day and card). */
+async function upsertFormatPrices(rows) {
+  if (!enabled || !rows.length) return null;
+  return rest('format_card_prices?on_conflict=day,card_name', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify(rows),
+  });
+}
+
+/** Drop format prices older than `keepDays` days. */
+async function pruneFormatPrices(keepDays = 60) {
+  if (!enabled) return null;
+  const cutoff = new Date(Date.now() - keepDays * 86400000).toISOString().slice(0, 10);
+  return rest(`format_card_prices?day=lt.${cutoff}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+}
+
+/** Cards in a format ('standard' or 'commander') that moved at least minPct percent over `days` days. */
+async function formatPriceMovers(format, days, minPct, minUsd, limit) {
+  if (!enabled) return [];
+  return rest('rpc/format_price_movers', {
+    method: 'POST',
+    body: JSON.stringify({ p_format: format, p_days: days, p_min_pct: minPct, p_min_usd: minUsd, p_limit: limit }),
+  });
+}
+
+/** First and last day of saved format prices. */
+async function formatPriceDays() {
+  if (!enabled) return null;
+  const rows = await rest('rpc/format_price_days', { method: 'POST', body: '{}' });
+  return (rows && rows[0]) || null;
+}
+
 module.exports = {
   enabled,
+  upsertFormatPrices,
+  pruneFormatPrices,
+  formatPriceMovers,
+  formatPriceDays,
   upsertSetPrices,
   setPriceMovers,
   setPriceDays,
