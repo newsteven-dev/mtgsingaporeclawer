@@ -139,6 +139,7 @@
     $('#f-card').value = '';
     query = name;
     $('#card-head').hidden = true; // shown again once the search matches a card exactly
+    currentCard = null; // until Scryfall says whether this is an exact card name
     render();
 
     // Card info from Scryfall (canonical name, image).
@@ -529,16 +530,28 @@
         if (token !== searchToken) return;
         currentCard = card || { name, broad: true };
         renderCard();
+        render(); // exact card found: show only its listings
         if (ck && ck.status === 'ok') renderCk();
       });
+  }
+
+  /** Explain what the listings show: every similar card, or the exact card only. */
+  function renderBroadNote() {
+    const c = currentCard || {};
+    const loaded = stores.length && stores.every((s) => results[s.id] && results[s.id].status !== 'loading');
+    const anyListing = stores.some((s) => results[s.id]?.status === 'ok' && results[s.id].data.listings.length);
+    let note = '';
+    if (c.broad) note = 'No card is called exactly this, so here is every card whose name contains these words. Pick one in the Card filter above to see just that card and its Card Kingdom prices.';
+    else if (c.name && loaded && anyListing && !exactOnly()) note = `No store lists ${c.name} itself right now, so here are cards with similar names.`;
+    $('#card-broad').hidden = !note;
+    $('#card-broad').textContent = note;
   }
 
   function renderCard() {
     const c = currentCard || {};
     // The card's picture and details show just below the search bar only when the search matches one card.
     $('#card-head').hidden = !c.name || Boolean(c.broad);
-    $('#card-broad').hidden = !c.broad;
-    $('#card-broad').textContent = c.broad ? 'Showing every card whose name contains these words. Pick one in the Card filter above to see just that card and its Card Kingdom prices.' : '';
+    renderBroadNote();
     $('#card-name').textContent = c.broad ? `Cards matching "${c.name}"` : c.name || '';
     $('#card-type').textContent = [c.typeLine, c.manaCost].filter(Boolean).join(' · ');
     $('#card-ref').textContent = c.usd ? `Scryfall reference (USD): $${c.usd}${c.usdFoil ? ` · foil $${c.usdFoil}` : ''}` : '';
@@ -557,10 +570,11 @@
     };
   }
 
-  function applyFilters(listings) {
+  function applyFilters(listings, exact = exactOnly()) {
     const f = filters();
     return listings.filter(
       (l) =>
+        (!exact || isExactCard(l)) &&
         (!f.card || cardKey(l) === f.card) &&
         (!f.stock || l.inStock) &&
         (!f.finish || l.finish === f.finish) &&
@@ -570,13 +584,41 @@
 
   const cardKey = (l) => String(l.card || l.title || '').toLowerCase();
 
+  /** Lower-case without accents, so "Lim-Dûl's Vault" matches "Lim-Dul's Vault". */
+  const plain = (t) => String(t || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+  /** Is this listing the searched card itself (either face of a double-faced card counts)? */
+  function isExactCard(l) {
+    if (!currentCard || currentCard.broad || !currentCard.name) return false;
+    const want = plain(currentCard.name);
+    const have = plain(l.card || l.title);
+    if (have === want) return true;
+    // A double-faced card may be listed by its front face only. A single-faced card must match
+    // exactly (so "Sol Ring // Sol Ring" art cards don't count as Sol Ring).
+    if (!want.includes(' // ')) return false;
+    const front = (t) => t.split(' // ')[0].trim();
+    return have === front(want) || front(have) === front(want);
+  }
+
+  /**
+   * When the search is an exact card name and at least one store lists that card, only that
+   * card's listings are shown. Otherwise (e.g. "bolt", or no store has the exact card) every
+   * similar card is shown.
+   */
+  function exactOnly() {
+    if (!currentCard || currentCard.broad) return false;
+    return stores.some((s) => results[s.id]?.status === 'ok' && results[s.id].data.listings.some(isExactCard));
+  }
+
   /** Fill the Card filter with every card the search found (in-stock count first), keeping the choice. */
   function renderCardFilter() {
     const counts = new Map();
+    const exact = exactOnly();
     for (const s of stores) {
       const r = results[s.id];
       if (r?.status !== 'ok') continue;
       for (const l of r.data.listings) {
+        if (exact && !isExactCard(l)) continue;
         const k = cardKey(l);
         if (!k) continue;
         const e = counts.get(k) || { name: l.card || l.title, listings: 0, inStock: 0 };
@@ -653,6 +695,7 @@
     // Combined table
     const nameOf = Object.fromEntries(stores.map((s) => [s.id, s.name]));
     renderCardFilter();
+    renderBroadNote();
     const rows = filteredListings();
     $('#export-listings').disabled = !rows.length;
 
