@@ -161,6 +161,24 @@ If a day is ever missed (for example the server was down, or Card Kingdom couldn
 against the oldest saved day within the last 7. The report's store lookups use the 10-minute price cache and are not
 saved as searches.
 
+## Standard and Commander price movers email
+
+Every 4 days an email lists the cards played in **Standard** and **Commander** whose Card Kingdom Near Mint price
+moved **25% or more** (up or down) since 4 days before.
+
+- **Which cards:** every Standard-legal card, plus the 2,000 most played Commander cards by EDHREC rank (both from
+  Scryfall, refreshed daily). Basic lands are left out, and so are cards under US$1 at both ends, to keep tiny-price
+  noise out.
+- **Which price:** each card's cheapest Near Mint non-foil printing at Card Kingdom, in stock or not, so a cheap
+  printing selling out doesn't look like a price jump.
+- **History:** the server saves these prices once per Card Kingdom price list (checked hourly) to the
+  `format_card_prices` table, keeping 30 days. Card Kingdom publishes no price history, so it starts from
+  27 Nov 2026. While there is less than 4 days of history, the email compares with the earliest day saved.
+- **Endpoints (public, prices only, cached 10 minutes):** `GET /api/format-movers[?days=4&min=25]` returns the movers
+  as JSON; `GET /api/format-movers/email` returns the same as an email (`subject`, `html`, `text`).
+- **Sending:** a Claude scheduled task runs every 4 days, reads `/api/format-movers/email` and sends it from the
+  owner's Gmail to the owner. The recipient lives only in that scheduled task, not in this repository.
+
 ## Search locations
 
 Each saved search records the searcher's **approximate location**, shown in the captured searches report
@@ -254,6 +272,8 @@ Any host that runs Node.js works the same way: build with `npm ci`, start with `
 | `GET /api/autocomplete?q=bolt` | Card-name suggestions (Scryfall) |
 | `GET /api/card?name=Lightning%20Bolt` | Card details (Scryfall) |
 | `GET /api/prices?store=agora&name=Lightning%20Bolt[&refresh=1]` | Listings at one store (fresh results are saved to Supabase) |
+| `GET /api/format-movers[?days=4&min=25]` | Standard and Commander cards whose Card Kingdom NM price moved 25%+ over 4 days |
+| `GET /api/format-movers/email` | The same as an email: subject, HTML and plain text |
 | `GET /api/most-played` | The 8 most played Commander cards (EDHREC rank via Scryfall) with TCGplayer and Card Kingdom prices |
 | `GET /api/latest-sets?rank=price\|played\|ck` | Top 5 of every one of the last 4 sets, one row per set |
 | `GET /api/latest-set?rank=price\|played\|ck&set=fra` | Top 5 cards of one of the last 4 sets (TCGplayer price, EDHREC popularity, or Card Kingdom price); lists the 4 sets |

@@ -17,6 +17,7 @@ const auth = require('./auth');
 const latestset = require('./latestset');
 const geo = require('./geo');
 const movers = require('./movers');
+const formatMovers = require('./formatmovers');
 const seo = require('./seo');
 const { TtlCache, baseCardName } = require('./util');
 
@@ -179,6 +180,33 @@ app.get('/api/admin/searches', auth.requireAdmin, async (req, res) => {
   }
 });
 
+/**
+ * Standard and Commander cards whose Card Kingdom NM price moved at least 25% over 4 days:
+ * GET /api/format-movers[?days=4&min=25]. Public (prices only); cached 10 minutes.
+ * GET /api/format-movers/email returns the same as an email (subject, html, text).
+ */
+function moversQuery(req) {
+  const days = Math.min(Math.max(parseInt(req.query.days, 10) || formatMovers.EMAIL_DAYS, 1), 30);
+  const minPct = Math.min(Math.max(Number(req.query.min) || formatMovers.MIN_PCT, 1), 500);
+  return { days, minPct };
+}
+app.get('/api/format-movers', async (req, res) => {
+  if (!db.enabled) return res.status(503).json({ error: 'Price history is off on this server' });
+  try {
+    res.json(await formatMovers.report(moversQuery(req)));
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+app.get('/api/format-movers/email', async (req, res) => {
+  if (!db.enabled) return res.status(503).json({ error: 'Price history is off on this server' });
+  try {
+    res.json(formatMovers.emailFor(await formatMovers.report(moversQuery(req))));
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
 /** Price movers of the newest set vs the Singapore stores: GET /api/admin/movers (signed-in only, cached 10 min). */
 app.get('/api/admin/movers', auth.requireAdmin, async (_req, res) => {
   try {
@@ -298,6 +326,8 @@ if (require.main === module) {
     console.log(db.enabled ? 'Price history: saving to Supabase' : 'Price history: off (set SUPABASE_URL and SUPABASE_SECRET_KEY to enable)');
     // Save the newest set's prices once a day, for the price movers report.
     movers.scheduleSnapshots();
+    // Save Standard and Commander card prices once per Card Kingdom list, for the movers email.
+    formatMovers.scheduleSnapshots();
   });
 }
 

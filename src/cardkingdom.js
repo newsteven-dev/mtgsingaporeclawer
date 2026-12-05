@@ -323,8 +323,9 @@ async function priceListDate() {
 /**
  * Card Kingdom's cheapest in-stock Near Mint non-foil copy of each card (any edition), as
  * { usd, url } keyed by the name given, or null when Card Kingdom has none in stock.
+ * With { inStock: false }, the cheapest NM non-foil price whether in stock or not.
  */
-async function cheapestNm(names) {
+async function cheapestNm(names, { inStock = true } = {}) {
   const idx = await ensureLoaded();
   const out = {};
   for (const name of names) {
@@ -335,7 +336,7 @@ async function cheapestNm(names) {
         const n = normalizeName(e.name);
         if (n !== want && n.split('//')[0].trim() !== want && n !== want.split('//')[0].trim()) continue;
         const nm = e.conds[0];
-        if (e.foil || !nm || !nm[1]) continue; // non-foil, NM in stock
+        if (e.foil || !nm || (inStock && !nm[1])) continue; // non-foil NM (in stock, unless inStock is false)
         if (!best || nm[0] < best.usd) best = { usd: nm[0], url: e.url };
       }
     }
